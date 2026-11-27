@@ -44,6 +44,9 @@ function makeIngester(overrides?: Partial<IngesterHealth>): Ingester {
     uptimeSeconds: 0,
     dbWriteLatencySeconds: 0,
     lag: -1,
+    webhookDeliverySuccessTotal: 0,
+    webhookDeliveryFailureTotal: 0,
+    webhookSubscriptionsExhausted: 0,
     ...overrides,
   };
   return {
@@ -54,6 +57,7 @@ function makeIngester(overrides?: Partial<IngesterHealth>): Ingester {
     shutdown: async () => {},
     getHealth: () => ({ ...health }),
     getMetrics: () => ({ ...metrics }),
+    countExhaustedWebhookSubscriptions: async () => 0,
   };
 }
 

@@ -5,6 +5,7 @@ export interface ClaimResult {
 
 export interface RunOnceStore {
   claim(key: string): Promise<ClaimResult>;
+  release(key: string): Promise<void> | void;
   markProcessed(key: string, processedAt: number): Promise<void> | void;
 }
 
@@ -23,7 +24,21 @@ export async function runOnce<T>(
     return { duplicate: true, processedAt: claim.processedAt };
   }
 
-  const value = await work();
+  let value: T;
+  try {
+    value = await work();
+  } catch (workError) {
+    try {
+      await store.release(key);
+    } catch (releaseError) {
+      throw new AggregateError(
+        [workError, releaseError],
+        "Work failed and its idempotency claim could not be released",
+      );
+    }
+    throw workError;
+  }
+
   const processedAt = Date.now();
   await store.markProcessed(key, processedAt);
   return { duplicate: false, processedAt, value };

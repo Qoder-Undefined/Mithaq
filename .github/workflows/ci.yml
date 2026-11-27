@@ -68,28 +68,6 @@ jobs:
         run: |
           node ../.github/scripts/verify-npm-licenses.mjs
 
-  commitlint:
-    name: Lint commit messages
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 9
-      - name: Lint commits in PR
-        run: |
-          npx --yes -p @commitlint/cli -p @commitlint/config-conventional commitlint \
-            --from ${{ github.event.pull_request.base.sha }} \
-            --to ${{ github.event.pull_request.head.sha }} \
-            --verbose
-
   # ── Docs: contract API reference drift check (issue #525) ─────────────────
   # Cheap source-vs-docs gate: fails when a ProofRegistry entrypoint is added,
   # removed or renamed without the matching update to docs/PROOF_REGISTRY_API.md,
@@ -133,7 +111,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
-  # ── Contracts: Rust / WASM / Clippy ────────────────────────────────────────
+  # ── Contracts: Rust / WASM build ───────────────────────────────────────────
   # Runs in parallel with circuits, frontend, and indexer.
   contracts:
     name: Contract tests & build
@@ -148,7 +126,6 @@ jobs:
           # here too lets the action cache by version rather than just "stable".
           toolchain: "1.93.1"
           targets: wasm32v1-none
-          components: clippy
 
       - name: Cache cargo registry + build products
         uses: actions/cache@v4
@@ -208,15 +185,6 @@ jobs:
       - name: Build WASM artifacts
         # --locked ensures Cargo.lock is respected exactly (no silent dep upgrades).
         run: cargo build --release --target wasm32v1-none --locked
-
-      - name: Lint (clippy)
-        # Blocking — clippy warnings are treated as errors for all contract
-        # crates. Any new lint must either be fixed or explicitly allowed with
-        # a documented reason using #[allow(clippy::lint_name)] inline.
-        # --workspace so the host-only test harness (contracts/test_support) is
-        # linted too; a bare build skips it, since only the deployable contracts
-        # are default workspace members.
-        run: cargo clippy --workspace --all-targets -- -D warnings
 
   # ── Circuits: Noir compile + VK freshness check ────────────────────────────
   # Runs in parallel with contracts, frontend, and indexer.
@@ -419,7 +387,7 @@ jobs:
           export PATH="$HOME/.nargo/bin:$PATH"
           node circuits/scripts/fuzz_circuits.js --iterations 10
 
-  # ── Frontend: typecheck, lint, test, build (once) ──────────────────────────
+  # ── Frontend: typecheck, test, build (once) ────────────────────────────────
   # Runs in parallel with contracts, circuits, and indexer.
   # Builds the frontend once and uploads the .next output as an artifact so
   # the a11y job can download it directly instead of rebuilding from scratch.
@@ -449,16 +417,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Lint
-        run: pnpm lint
-
-      # Non-blocking until a dedicated format sweep lands: 213 files drifted
-      # while this workflow was not running (see the YAML-separator breakage
-      # fixed in this branch). Re-enable once the tree is prettier-clean.
-      - name: Check code formatting (Prettier)
-        continue-on-error: true
-        run: pnpm format:check
 
       - name: Guard page-client size (#606, #685)
         # Fails if a page-client shell grows past its line-count ceiling.

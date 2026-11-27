@@ -18,6 +18,7 @@ describe('runOnce claim race', () => {
         }
         return secondClaim;
       },
+      async release() {},
       async markProcessed() {},
     };
 
@@ -39,5 +40,24 @@ describe('runOnce claim race', () => {
     expect(
       secondOutcome.processedAt === null || typeof secondOutcome.processedAt === 'number',
     ).toBe(true);
+  });
+
+  it('releases the claim when work fails so the key can be retried', async () => {
+    const releasedKeys: string[] = [];
+    const store: RunOnceStore = {
+      async claim() {
+        return { claimed: true, processedAt: null };
+      },
+      release(key) {
+        releasedKeys.push(key);
+      },
+      async markProcessed() {},
+    };
+    const workError = new Error('work failed');
+
+    await expect(runOnce('retryable-key', () => Promise.reject(workError), store)).rejects.toBe(
+      workError,
+    );
+    expect(releasedKeys).toEqual(['retryable-key']);
   });
 });

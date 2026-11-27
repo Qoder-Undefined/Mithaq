@@ -805,7 +805,7 @@ export function createSharedDb(dialect: SqlDialect): Db {
     },
 
     async countExhaustedWebhookDeliveries(maxAttempts) {
-      const rows = await dialect.all<Record<string, unknown>>(
+      const rows = await dialect.all<Record<string, SqlParam>>(
         `SELECT COUNT(DISTINCT subscription_id) AS cnt
          FROM webhook_deliveries
          WHERE delivered_at IS NULL AND attempts >= ?`,
